@@ -16,3 +16,9 @@ Register merchant, save card, open QR. In a private window open the link, regist
 
 ## Limits
 Phone numbers are not verified by SMS. No password reset.
+
+## Wallet (optional)
+Buttons appear only when the variables are set. PEM values go on one line with `\n` for line breaks.
+Google: Wallet console issuer ID, a service account with a key, and that account added as a Wallet API user. Cards stay in demo mode until Google approves the class.
+Apple: needs a paid Apple Developer account, a Pass Type ID certificate (as PEM), its key, and the WWDR certificate.
+Google passes update after each stamp. Apple passes are issued once (live updates need a PassKit web service and APNs).

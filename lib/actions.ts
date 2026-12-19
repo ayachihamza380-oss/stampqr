@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { q, tx } from './db';
+import { syncWallet } from './wallet';
 import { hash, verify, login, need, limit } from './auth';
 const str = (f: FormData, k: string, max = 80) => String(f.get(k) ?? '').trim().slice(0, max);
 const fail = (path: string, msg: string): never => redirect(`${path}?m=${encodeURIComponent(msg)}`);
@@ -58,12 +59,14 @@ export async function confirm(f: FormData) {
   const u = await need('merchant', '/join?role=merchant');
   const code = str(f, 'code', 6), redeem = f.get('op') === 'redeem';
   if (!(await limit('confirm:' + u.id, 60))) fail('/merchant', 'محاولات كثيرة، انتظر قليلاً');
+  let touched = 0;
   const msg = await tx(async c => {
     // Delete-returning makes each code single-use; a failed check rolls it back.
     const r = (await c.query(`delete from codes x using customer_cards cc, loyalty_cards l, businesses b
       where x.code=$1 and x.expires_at>now() and cc.id=x.customer_card_id and l.id=cc.loyalty_card_id and b.id=l.business_id and b.owner_id=$2
       returning cc.id, b.id biz, l.stamps_required need, l.reward_name reward`, [code, u.id])).rows[0];
     if (!r) return 'الرمز غير صحيح أو منتهي';
+    touched = r.id;
     const cc = (await c.query('select stamps,completed from customer_cards where id=$1 for update', [r.id])).rows[0];
     if (redeem) {
       if (!cc.completed) return 'لا توجد مكافأة جاهزة';
@@ -78,5 +81,6 @@ export async function confirm(f: FormData) {
     if (done) await c.query('insert into rewards(customer_card_id,reward_name) values($1,$2)', [r.id, r.reward]);
     return done ? 'تمت إضافة الملصق. المكافأة جاهزة 🎉' : 'تمت إضافة ملصق';
   });
+  if (touched) await syncWallet(touched);
   fail('/merchant', msg);
 }
